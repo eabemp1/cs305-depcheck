@@ -1,0 +1,44 @@
+
+name: Artemis Financial Security Scan
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: maven
+
+      - name: Check Maven version
+        run: mvn --version
+
+      - name: Run OWASP Dependency-Check
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          mvn -B -ntp \
+            -f rest-service/pom.xml \
+            -Dformat=HTML,JSON \
+            -DfailBuildOnCVSS=11 \
+            org.owasp:dependency-check-maven:13.0.0:check
+
+      - name: Upload security report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: artemis-security-report
+          path: rest-service/target/dependency-check-report.*
+          if-no-files-found: error
