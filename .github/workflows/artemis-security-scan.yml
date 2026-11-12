@@ -4,6 +4,8 @@ name: Artemis Financial Security Scan
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -16,25 +18,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify repository and Maven file
+      - name: Verify Artemis Maven project
         run: |
-          echo "Repository: $GITHUB_REPOSITORY"
-          echo "Branch: $GITHUB_REF"
-          echo "Working directory: $PWD"
-
-          echo "Files in repository:"
+          echo "Checking project files..."
           ls -la
 
-          echo "Finding all pom.xml files:"
-          find . -name pom.xml -print
-
-          echo "Checking Artemis pom.xml:"
-          if [ ! -f rest-service/pom.xml ]; then
-            echo "::error::Artemis pom.xml not found"
+          if [ ! -f pom.xml ]; then
+            echo "ERROR: pom.xml not found"
             exit 1
           fi
 
-          echo "Artemis pom.xml found successfully!"
+          echo "Checking Artemis identity..."
+
+          grep -q '<groupId>com.twk</groupId>' pom.xml
+          grep -q '<artifactId>rest-service</artifactId>' pom.xml
+          grep -q '<artifactId>bcprov-jdk15on</artifactId>' pom.xml
+
+          echo "Correct Artemis pom.xml found!"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -47,12 +47,12 @@ jobs:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: |
           mvn -B -ntp \
-            -f rest-service/pom.xml \
-            -Dformat=HTML,JSON \
+            -f pom.xml \
+            -Dformat=ALL \
             -DfailBuildOnCVSS=11 \
             org.owasp:dependency-check-maven:13.0.0:check
 
-      - name: Locate generated reports
+      - name: Locate security reports
         if: always()
         run: |
           find . -name 'dependency-check-report.*' -print
@@ -62,5 +62,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: artemis-security-report
-          path: rest-service/target/dependency-check-report.*
+          path: target/dependency-check-report.*
           if-no-files-found: warn
