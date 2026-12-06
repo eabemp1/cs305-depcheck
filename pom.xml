@@ -64,6 +64,9 @@
                     <outputDirectory>${project.build.directory}</outputDirectory>
                     <failBuildOnCVSS>11</failBuildOnCVSS>
                     <nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable>
+                    <suppressionFiles>
+                        <suppressionFile>${project.basedir}/suppression.xml</suppressionFile>
+                    </suppressionFiles>
                 </configuration>
             	<executions>
                   <execution>
