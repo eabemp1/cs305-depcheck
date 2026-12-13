@@ -1,0 +1,58 @@
+name: Project Two dependency-only scans
+on:
+  push:
+    branches: [project-two-scan]
+    paths:
+      - 'p2-scan/**'
+      - '.github/workflows/project-two-dependency-scan.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify exact Maven configurations
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          sha256sum p2-scan/baseline/pom.xml p2-scan/refactored/pom.xml | tee evidence/pom-sha256.txt
+          printf '%s  %s\n' f687a0e8c43ad211a3f8b18e9441641a108c4d25e0422d678b6b29760307140a p2-scan/baseline/pom.xml f687a0e8c43ad211a3f8b18e9441641a108c4d25e0422d678b6b29760307140a p2-scan/refactored/pom.xml | sha256sum --check
+      - name: Baseline dependency scan
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$NVD_API_KEY" ]; then echo "::error::Existing NVD_API_KEY is unavailable"; exit 1; fi
+          mvn -B -ntp -f p2-scan/baseline/pom.xml org.owasp:dependency-check-maven:13.0.0:check "-DdataDirectory=$RUNNER_TEMP/p2-nvd" 2>&1 | tee evidence/baseline-scan.log
+          cp p2-scan/baseline/target/dependency-check-report.html evidence/before.html
+          cp p2-scan/baseline/target/dependency-check-report.json evidence/before.json
+      - name: Refactored dependency scan using same database
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -f p2-scan/refactored/pom.xml org.owasp:dependency-check-maven:13.0.0:check "-DdataDirectory=$RUNNER_TEMP/p2-nvd" -DautoUpdate=false 2>&1 | tee evidence/refactored-scan.log
+          cp p2-scan/refactored/target/dependency-check-report.html evidence/after.html
+          cp p2-scan/refactored/target/dependency-check-report.json evidence/after.json
+      - name: Compare actual vulnerability findings
+        run: |
+          set -o pipefail
+          python3 p2-scan/compare.py evidence/before.json evidence/after.json | tee evidence/comparison.json
+      - name: Capture actual HTML report
+        if: always()
+        run: |
+          if test -f evidence/after.html && command -v google-chrome >/dev/null; then
+            google-chrome --headless --no-sandbox --disable-dev-shm-usage --window-size=1600,1100 --screenshot="$(pwd)/evidence/dependency-report.png" "file://$(pwd)/evidence/after.html" || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: project-two-dependency-evidence
+          path: evidence/
+          if-no-files-found: error
